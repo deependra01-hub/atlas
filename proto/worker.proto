@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package atlasflow.worker.v1;
+
+option go_package = "atlasflow/proto/worker/v1;workerv1";
+
+service WorkerService {
+  rpc RegisterWorker(RegisterWorkerRequest) returns (RegisterWorkerResponse);
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+  rpc ExecuteTask(ExecuteTaskRequest) returns (ExecuteTaskResponse);
+  rpc CancelTask(CancelTaskRequest) returns (CancelTaskResponse);
+}
+
+message RegisterWorkerRequest {
+  string worker_id = 1;
+  string hostname = 2;
+  int32 capacity = 3;
+}
+
+message RegisterWorkerResponse {
+  bool registered = 1;
+}
+
+message HeartbeatRequest {
+  string worker_id = 1;
+}
+
+message HeartbeatResponse {
+  bool ok = 1;
+}
+
+message ExecuteTaskRequest {
+  string task_execution_id = 1;
+}
+
+message ExecuteTaskResponse {
+  bool accepted = 1;
+}
+
+message CancelTaskRequest {
+  string task_execution_id = 1;
+}
+
+message CancelTaskResponse {
+  bool cancelled = 1;
+}
+

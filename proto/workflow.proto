@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package atlasflow.workflow.v1;
+
+option go_package = "atlasflow/proto/workflow/v1;workflowv1";
+
+service WorkflowService {
+  rpc CreateWorkflow(CreateWorkflowRequest) returns (CreateWorkflowResponse);
+  rpc GetWorkflow(GetWorkflowRequest) returns (GetWorkflowResponse);
+  rpc StartWorkflow(StartWorkflowRequest) returns (StartWorkflowResponse);
+  rpc GetExecution(GetExecutionRequest) returns (GetExecutionResponse);
+  rpc CancelExecution(CancelExecutionRequest) returns (CancelExecutionResponse);
+}
+
+message CreateWorkflowRequest {
+  string definition_json = 1;
+}
+
+message CreateWorkflowResponse {
+  string workflow_definition_id = 1;
+}
+
+message GetWorkflowRequest {
+  string workflow_definition_id = 1;
+}
+
+message GetWorkflowResponse {
+  string workflow_definition_json = 1;
+}
+
+message StartWorkflowRequest {
+  string workflow_definition_id = 1;
+  string idempotency_key = 2;
+  string input_json = 3;
+}
+
+message StartWorkflowResponse {
+  string workflow_execution_id = 1;
+}
+
+message GetExecutionRequest {
+  string workflow_execution_id = 1;
+}
+
+message GetExecutionResponse {
+  string workflow_execution_json = 1;
+}
+
+message CancelExecutionRequest {
+  string workflow_execution_id = 1;
+}
+
+message CancelExecutionResponse {
+  bool cancelled = 1;
+}
+

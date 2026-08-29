@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package atlasflow.scheduler.v1;
+
+option go_package = "atlasflow/proto/scheduler/v1;schedulerv1";
+
+service SchedulerService {
+  rpc ScheduleTask(ScheduleTaskRequest) returns (ScheduleTaskResponse);
+  rpc GetSchedulerStatus(GetSchedulerStatusRequest) returns (GetSchedulerStatusResponse);
+}
+
+message ScheduleTaskRequest {
+  string task_execution_id = 1;
+  string priority = 2;
+  string resource_requirements_json = 3;
+}
+
+message ScheduleTaskResponse {
+  bool accepted = 1;
+}
+
+message GetSchedulerStatusRequest {}
+
+message GetSchedulerStatusResponse {
+  string status = 1;
+}
+

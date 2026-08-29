@@ -1,0 +1,241 @@
+services:
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        CMD_PATH: ./cmd/migrate
+        BIN_NAME: migrate
+    environment:
+      SERVICE_NAME: atlasflow-migrate
+      INSTANCE_ID: atlasflow-migrate-1
+      LOG_LEVEL: info
+      DATABASE_URL: postgresql://root@cockroachdb:26257/atlasflow?sslmode=disable
+      COCKROACH_ADDR: cockroachdb:26257
+    depends_on:
+      cockroachdb:
+        condition: service_healthy
+
+  cockroachdb:
+    image: cockroachdb/cockroach:v24.1.3
+    command: start-single-node --insecure --listen-addr=0.0.0.0:26257 --http-addr=0.0.0.0:8080
+    ports:
+      - "26257:26257"
+      - "8088:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "cockroach sql --insecure --host=127.0.0.1:26257 -e 'SELECT 1' >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  nats:
+    image: nats:2.10
+    command: ["-js", "-m", "8222"]
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.15
+    command:
+      [
+        "/usr/local/bin/etcd",
+        "--name",
+        "etcd",
+        "--data-dir",
+        "/etcd-data",
+        "--listen-client-urls",
+        "http://0.0.0.0:2379",
+        "--advertise-client-urls",
+        "http://etcd:2379",
+        "--listen-peer-urls",
+        "http://0.0.0.0:2380",
+        "--initial-advertise-peer-urls",
+        "http://etcd:2380",
+        "--initial-cluster",
+        "etcd=http://etcd:2380",
+        "--initial-cluster-token",
+        "atlasflow-etcd",
+        "--initial-cluster-state",
+        "new"
+      ]
+    ports:
+      - "2379:2379"
+      - "2380:2380"
+    healthcheck:
+      test: ["CMD-SHELL", "ETCDCTL_API=3 etcdctl --endpoints=http://127.0.0.1:2379 endpoint health >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.58
+    ports:
+      - "16686:16686"
+      - "4318:4318"
+      - "4317:4317"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        CMD_PATH: ./cmd/api
+        BIN_NAME: api
+    environment:
+      SERVICE_NAME: atlasflow-api
+      INSTANCE_ID: atlasflow-api-1
+      HTTP_ADDR: :8080
+      LOG_LEVEL: info
+      SHUTDOWN_TIMEOUT: 15s
+      READINESS_TIMEOUT: 2s
+      DATABASE_URL: postgresql://root@cockroachdb:26257/atlasflow?sslmode=disable
+      COCKROACH_ADDR: cockroachdb:26257
+      NATS_ADDR: nats:4222
+      ETCD_ADDR: etcd:2379
+      JAEGER_ADDR: jaeger:4318
+      WORKFLOW_ENGINE_ADDR: workflow-engine:8081
+      SCHEDULER_ADDR: scheduler:8082
+    ports:
+      - "8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      cockroachdb:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      etcd:
+        condition: service_healthy
+      workflow-engine:
+        condition: service_started
+      scheduler:
+        condition: service_started
+
+  workflow-engine:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        CMD_PATH: ./cmd/workflow-engine
+        BIN_NAME: workflow-engine
+    environment:
+      SERVICE_NAME: atlasflow-workflow-engine
+      INSTANCE_ID: workflow-engine-1
+      HTTP_ADDR: :8081
+      LOG_LEVEL: info
+      SHUTDOWN_TIMEOUT: 15s
+      READINESS_TIMEOUT: 2s
+      DATABASE_URL: postgresql://root@cockroachdb:26257/atlasflow?sslmode=disable
+      COCKROACH_ADDR: cockroachdb:26257
+      NATS_ADDR: nats:4222
+      ETCD_ADDR: etcd:2379
+      JAEGER_ADDR: jaeger:4318
+    ports:
+      - "8081:8081"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      cockroachdb:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      etcd:
+        condition: service_healthy
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        CMD_PATH: ./cmd/scheduler
+        BIN_NAME: scheduler
+    environment:
+      SERVICE_NAME: atlasflow-scheduler
+      INSTANCE_ID: scheduler-1
+      HTTP_ADDR: :8082
+      LOG_LEVEL: info
+      SHUTDOWN_TIMEOUT: 15s
+      READINESS_TIMEOUT: 2s
+      DATABASE_URL: postgresql://root@cockroachdb:26257/atlasflow?sslmode=disable
+      COCKROACH_ADDR: cockroachdb:26257
+      NATS_ADDR: nats:4222
+      ETCD_ADDR: etcd:2379
+      JAEGER_ADDR: jaeger:4318
+    ports:
+      - "8082:8082"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      cockroachdb:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      etcd:
+        condition: service_healthy
+
+  worker-1:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        CMD_PATH: ./cmd/worker
+        BIN_NAME: worker
+    environment:
+      SERVICE_NAME: atlasflow-worker
+      INSTANCE_ID: worker-1
+      WORKER_ID: worker-1
+      HTTP_ADDR: :8083
+      LOG_LEVEL: info
+      SHUTDOWN_TIMEOUT: 15s
+      READINESS_TIMEOUT: 2s
+      DATABASE_URL: postgresql://root@cockroachdb:26257/atlasflow?sslmode=disable
+      COCKROACH_ADDR: cockroachdb:26257
+      NATS_ADDR: nats:4222
+      ETCD_ADDR: etcd:2379
+      JAEGER_ADDR: jaeger:4318
+      WORKER_CAPACITY: 4
+    ports:
+      - "8083:8083"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      cockroachdb:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      etcd:
+        condition: service_healthy
+
+  worker-2:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        CMD_PATH: ./cmd/worker
+        BIN_NAME: worker
+    environment:
+      SERVICE_NAME: atlasflow-worker
+      INSTANCE_ID: worker-2
+      WORKER_ID: worker-2
+      HTTP_ADDR: :8084
+      LOG_LEVEL: info
+      SHUTDOWN_TIMEOUT: 15s
+      READINESS_TIMEOUT: 2s
+      DATABASE_URL: postgresql://root@cockroachdb:26257/atlasflow?sslmode=disable
+      COCKROACH_ADDR: cockroachdb:26257
+      NATS_ADDR: nats:4222
+      ETCD_ADDR: etcd:2379
+      JAEGER_ADDR: jaeger:4318
+      WORKER_CAPACITY: 4
+    ports:
+      - "8084:8084"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      cockroachdb:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      etcd:
+        condition: service_healthy
